@@ -55,6 +55,12 @@ class LibraryService:
         """
         try:
             with self.db_manager.get_connection() as conn:
+                author_exists = conn.execute(
+                    "SELECT 1 FROM authors WHERE id = ?;", (book.author_id,)
+                ).fetchone()
+                if author_exists is None:
+                    raise LibraryServiceError(f"Auteur met ID {book.author_id} bestaat niet.")
+
                 cursor = conn.execute(
                     sql,
                     (book.title, book.isbn, book.genre, 0, None, book.author_id),
@@ -64,7 +70,7 @@ class LibraryService:
                 return book
         except sqlite3.IntegrityError as exc:
             raise LibraryServiceError(
-                "Kon boek niet toevoegen: controleer of het ISBN uniek is en het auteur-ID bestaat."
+                f"Er bestaat al een boek met ISBN '{book.isbn}'."
             ) from exc
 
     def get_all_books(self) -> list[Book]:

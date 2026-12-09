@@ -19,12 +19,17 @@ def load_config(config_path: str = "config.ini") -> dict[str, Path]:
     parser.read(path, encoding="utf-8")
 
     try:
-        db_path = Path(parser["DATABASE"]["db_path"])
-        export_dir = Path(parser["EXPORT"]["export_dir"])
+        raw_db_path = parser["DATABASE"]["db_path"].strip()
+        raw_export_dir = parser["EXPORT"]["export_dir"].strip()
     except KeyError as exc:
         raise ConfigError(f"Ontbrekende instelling in {config_path}: {exc}") from exc
 
+    if not raw_db_path or not raw_export_dir:
+        raise ConfigError(
+            f"De instellingen 'db_path' en 'export_dir' in '{config_path}' mogen niet leeg zijn."
+        )
+
     return {
-        "db_path": db_path,
-        "export_dir": export_dir,
+        "db_path": Path(raw_db_path),
+        "export_dir": Path(raw_export_dir),
     }
