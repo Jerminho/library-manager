@@ -80,6 +80,21 @@ class LibraryService:
             rows = conn.execute(sql).fetchall()
         return [self._row_to_book(row) for row in rows]
 
+    def search_books(self, keyword: str) -> list[Book]:
+        """Zoek boeken op titel, genre of naam van de auteur."""
+        term = f"%{keyword.strip()}%"
+        sql = """
+        SELECT b.id, b.title, b.isbn, b.genre, b.is_borrowed, b.borrower_name,
+               b.author_id, a.name AS author_name
+        FROM books b
+        JOIN authors a ON b.author_id = a.id
+        WHERE b.title LIKE ? OR b.genre LIKE ? OR a.name LIKE ?
+        ORDER BY b.title ASC;
+        """
+        with self.db_manager.get_connection() as conn:
+            rows = conn.execute(sql, (term, term, term)).fetchall()
+        return [self._row_to_book(row) for row in rows]
+
     @staticmethod
     def _row_to_book(row: sqlite3.Row) -> Book:
         return Book(
