@@ -19,7 +19,11 @@ def main() -> None:
     exporter = ReportExporter(config["export_dir"])
 
     app = LibraryCLI(service=service, exporter=exporter)
-    app.run()
+    try:
+        app.run()
+    except (KeyboardInterrupt, EOFError):
+        print("\n\nApplicatie onderbroken door gebruiker. Tot ziens!")
+        sys.exit(0)
 
 
 if __name__ == "__main__":

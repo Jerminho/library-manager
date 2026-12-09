@@ -109,7 +109,11 @@ class LibraryCLI:
         for author in authors:
             print(f"  {author}")
 
-        author_id = self._prompt_int("\nKies het ID van de auteur: ")
+        author_id = self._prompt_positive_int("\nKies het ID van de auteur: ")
+        if not any(a.id == author_id for a in authors):
+            print(f"\n[!] Auteur met ID {author_id} bestaat niet.")
+            return
+
         title = input("Titel van het boek: ")
         genre = input("Genre: ")
         isbn = input("ISBN (optioneel, druk Enter om over te slaan): ")
@@ -123,21 +127,57 @@ class LibraryCLI:
         print(f"\n[OK] Boek toegevoegd met ID {book.id}: '{book.title}'")
 
     def _handle_borrow_book(self) -> None:
-        self._handle_list_books()
-        book_id = self._prompt_int("\nGeef het ID van het boek dat je wilt uitlenen: ")
+        available_books = [b for b in self.service.get_all_books() if not b.is_borrowed]
+        if not available_books:
+            print("\n[!] Er zijn momenteel geen beschikbare boeken om uit te lenen.")
+            return
+
+        print("\n--- BESCHIKBARE BOEKEN ---")
+        for book in available_books:
+            print(f"  {book}")
+
+        book_id = self._prompt_positive_int("\nGeef het ID van het boek dat je wilt uitlenen: ")
+        if not any(b.id == book_id for b in available_books):
+            print(f"\n[!] Boek met ID {book_id} is niet beschikbaar of bestaat niet.")
+            return
+
         borrower = input("Naam van de lener: ")
         self.service.borrow_book(book_id=book_id, borrower_name=borrower)
         print(f"\n[OK] Boek (ID {book_id}) is uitgeleend aan {borrower.strip()}.")
 
     def _handle_return_book(self) -> None:
-        self._handle_list_books()
-        book_id = self._prompt_int("\nGeef het ID van het boek dat wordt teruggebracht: ")
+        borrowed_books = [b for b in self.service.get_all_books() if b.is_borrowed]
+        if not borrowed_books:
+            print("\n[!] Er zijn momenteel geen uitgeleende boeken om terug te brengen.")
+            return
+
+        print("\n--- UITGELEENDE BOEKEN ---")
+        for book in borrowed_books:
+            print(f"  {book}")
+
+        book_id = self._prompt_positive_int("\nGeef het ID van het boek dat wordt teruggebracht: ")
+        if not any(b.id == book_id for b in borrowed_books):
+            print(f"\n[!] Boek met ID {book_id} staat niet als uitgeleend geregistreerd.")
+            return
+
         self.service.return_book(book_id=book_id)
         print(f"\n[OK] Boek (ID {book_id}) is opnieuw beschikbaar.")
 
     def _handle_delete_book(self) -> None:
-        self._handle_list_books()
-        book_id = self._prompt_int("\nGeef het ID van het boek dat je wilt verwijderen: ")
+        books = self.service.get_all_books()
+        if not books:
+            print("\n[!] Er staan nog geen boeken in de database om te verwijderen.")
+            return
+
+        print(f"\n--- BOEKENOVERZICHT ({len(books)} gevonden) ---")
+        for book in books:
+            print(f"  {book}")
+
+        book_id = self._prompt_positive_int("\nGeef het ID van het boek dat je wilt verwijderen: ")
+        if not any(b.id == book_id for b in books):
+            print(f"\n[!] Boek met ID {book_id} bestaat niet.")
+            return
+
         confirm = input(f"Ben je zeker dat je boek ID {book_id} wilt verwijderen? (j/n): ").strip().lower()
         if confirm == "j":
             self.service.delete_book(book_id=book_id)
@@ -166,9 +206,12 @@ class LibraryCLI:
             print("\n[!] Ongeldige keuze. Export geannuleerd.")
 
     @staticmethod
-    def _prompt_int(prompt_text: str) -> int:
+    def _prompt_positive_int(prompt_text: str) -> int:
         raw = input(prompt_text).strip()
         try:
-            return int(raw)
+            value = int(raw)
         except ValueError as exc:
             raise ValueError(f"'{raw}' is geen geldig geheel getal.") from exc
+        if value <= 0:
+            raise ValueError("Het ID moet een positief getal groter dan 0 zijn.")
+        return value
