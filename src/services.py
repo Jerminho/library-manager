@@ -38,7 +38,7 @@ class LibraryService:
             for row in rows
         ]
 
-    # --- BOEKEN (CREATE & READ) ---
+    # --- BOEKEN (CREATE, READ, UPDATE, DELETE) ---
 
     def add_book(
         self,
@@ -94,6 +94,52 @@ class LibraryService:
         with self.db_manager.get_connection() as conn:
             rows = conn.execute(sql, (term, term, term)).fetchall()
         return [self._row_to_book(row) for row in rows]
+
+    def borrow_book(self, book_id: int, borrower_name: str) -> None:
+        """Markeer een beschikbaar boek als uitgeleend."""
+        borrower = borrower_name.strip()
+        if not borrower:
+            raise LibraryServiceError("Naam van de lener mag niet leeg zijn.")
+
+        with self.db_manager.get_connection() as conn:
+            row = conn.execute(
+                "SELECT is_borrowed FROM books WHERE id = ?;", (book_id,)
+            ).fetchone()
+            if row is None:
+                raise LibraryServiceError(f"Boek met ID {book_id} niet gevonden.")
+            if row["is_borrowed"]:
+                raise LibraryServiceError(f"Boek met ID {book_id} is al uitgeleend.")
+
+            conn.execute(
+                "UPDATE books SET is_borrowed = 1, borrower_name = ? WHERE id = ?;",
+                (borrower, book_id),
+            )
+            conn.commit()
+
+    def return_book(self, book_id: int) -> None:
+        """Registreer een uitgeleend boek opnieuw als beschikbaar."""
+        with self.db_manager.get_connection() as conn:
+            row = conn.execute(
+                "SELECT is_borrowed FROM books WHERE id = ?;", (book_id,)
+            ).fetchone()
+            if row is None:
+                raise LibraryServiceError(f"Boek met ID {book_id} niet gevonden.")
+            if not row["is_borrowed"]:
+                raise LibraryServiceError(f"Boek met ID {book_id} was niet uitgeleend.")
+
+            conn.execute(
+                "UPDATE books SET is_borrowed = 0, borrower_name = NULL WHERE id = ?;",
+                (book_id,),
+            )
+            conn.commit()
+
+    def delete_book(self, book_id: int) -> None:
+        """Verwijder een boek uit de database."""
+        with self.db_manager.get_connection() as conn:
+            cursor = conn.execute("DELETE FROM books WHERE id = ?;", (book_id,))
+            conn.commit()
+            if cursor.rowcount == 0:
+                raise LibraryServiceError(f"Boek met ID {book_id} niet gevonden.")
 
     @staticmethod
     def _row_to_book(row: sqlite3.Row) -> Book:
