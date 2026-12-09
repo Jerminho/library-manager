@@ -1,0 +1,17 @@
+# Virtual environment
+.venv/
+venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Lokale configuratie en database (niet in Git)
+config.ini
+*.db
+*.sqlite
+*.sqlite3
+
+# Gegenereerde rapporten
+exports/
