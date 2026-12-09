@@ -1,0 +1,94 @@
+import sqlite3
+from src.database import DatabaseManager
+from src.models import Author, Book
+
+
+class LibraryServiceError(Exception):
+    """Fout bij het uitvoeren van een bibliotheekbewerking."""
+
+
+class LibraryService:
+    """Service-laag voor alle CRUD-operaties op auteurs en boeken."""
+
+    def __init__(self, db_manager: DatabaseManager) -> None:
+        self.db_manager = db_manager
+
+    # --- AUTEURS (CREATE & READ) ---
+
+    def add_author(self, name: str, nationality: str | None = None) -> Author:
+        """Voeg een nieuwe auteur toe en geef het Author-object terug."""
+        author = Author(name=name, nationality=nationality)
+        sql = "INSERT INTO authors (name, nationality) VALUES (?, ?);"
+        try:
+            with self.db_manager.get_connection() as conn:
+                cursor = conn.execute(sql, (author.name, author.nationality))
+                conn.commit()
+                author.id = cursor.lastrowid
+                return author
+        except sqlite3.IntegrityError as exc:
+            raise LibraryServiceError(f"Auteur '{author.name}' bestaat al.") from exc
+
+    def get_all_authors(self) -> list[Author]:
+        """Haal alle auteurs op gesorteerd op naam."""
+        sql = "SELECT id, name, nationality FROM authors ORDER BY name ASC;"
+        with self.db_manager.get_connection() as conn:
+            rows = conn.execute(sql).fetchall()
+        return [
+            Author(id=row["id"], name=row["name"], nationality=row["nationality"])
+            for row in rows
+        ]
+
+    # --- BOEKEN (CREATE & READ) ---
+
+    def add_book(
+        self,
+        title: str,
+        genre: str,
+        author_id: int,
+        isbn: str | None = None,
+    ) -> Book:
+        """Voeg een nieuw boek toe gekoppeld aan een bestaande auteur."""
+        book = Book(title=title, genre=genre, author_id=author_id, isbn=isbn or None)
+        sql = """
+        INSERT INTO books (title, isbn, genre, is_borrowed, borrower_name, author_id)
+        VALUES (?, ?, ?, ?, ?, ?);
+        """
+        try:
+            with self.db_manager.get_connection() as conn:
+                cursor = conn.execute(
+                    sql,
+                    (book.title, book.isbn, book.genre, 0, None, book.author_id),
+                )
+                conn.commit()
+                book.id = cursor.lastrowid
+                return book
+        except sqlite3.IntegrityError as exc:
+            raise LibraryServiceError(
+                "Kon boek niet toevoegen: controleer of het ISBN uniek is en het auteur-ID bestaat."
+            ) from exc
+
+    def get_all_books(self) -> list[Book]:
+        """Haal alle boeken op inclusief de naam van de auteur via een JOIN."""
+        sql = """
+        SELECT b.id, b.title, b.isbn, b.genre, b.is_borrowed, b.borrower_name,
+               b.author_id, a.name AS author_name
+        FROM books b
+        JOIN authors a ON b.author_id = a.id
+        ORDER BY b.title ASC;
+        """
+        with self.db_manager.get_connection() as conn:
+            rows = conn.execute(sql).fetchall()
+        return [self._row_to_book(row) for row in rows]
+
+    @staticmethod
+    def _row_to_book(row: sqlite3.Row) -> Book:
+        return Book(
+            id=row["id"],
+            title=row["title"],
+            isbn=row["isbn"],
+            genre=row["genre"],
+            is_borrowed=bool(row["is_borrowed"]),
+            borrower_name=row["borrower_name"],
+            author_id=row["author_id"],
+            author_name=row["author_name"],
+        )
